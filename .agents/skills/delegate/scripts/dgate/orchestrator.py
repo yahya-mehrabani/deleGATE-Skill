@@ -636,7 +636,8 @@ class Orchestrator(object):
                                 task_id=execution["task_id"],
                                 execution_id=execution["execution_id"],
                                 payload={"timeout_seconds": execution.get("timeout_seconds")})
-        cancel_result = runtime.cancel(execution, self.config)
+        cancel_result = self._canonical_cancellation(
+            runtime.cancel(execution, self.config))
         updates = {
             "status": "timed_out",
             "failure_class": "timeout",
@@ -652,6 +653,17 @@ class Orchestrator(object):
 
     # ---------------------------------------------------------------- cancel
 
+    def _canonical_cancellation(self, outcome):
+        """Clamp a runtime cancellation result to the canonical vocabulary
+        (spec 16.2) and record whether the request was accepted."""
+        if not isinstance(outcome, dict) or outcome.get("outcome") not in V.CANCELLATION_OUTCOMES:
+            outcome = {"outcome": "unknown",
+                       "reason": "runtime returned a non-canonical cancellation outcome",
+                       "raw": outcome}
+        outcome["requested"] = True
+        outcome["accepted"] = outcome["outcome"] != "unknown"
+        return outcome
+
     def cancel_execution(self, run_id, execution_id, reason=None):
         execution = self.store.get_execution(run_id, execution_id)
         if execution["status"] in V.TERMINAL_EXECUTION_STATES:
@@ -663,8 +675,13 @@ class Orchestrator(object):
                                 task_id=execution["task_id"],
                                 execution_id=execution_id,
                                 payload={"reason": reason})
-        outcome = runtime.cancel(execution, self.config)
-        if outcome["outcome"] in ("terminated", "not_running"):
+        outcome = self._canonical_cancellation(runtime.cancel(execution, self.config))
+        if outcome["accepted"]:
+            self.store.record_event(run_id, "cancellation_accepted",
+                                    task_id=execution["task_id"],
+                                    execution_id=execution_id,
+                                    payload={"outcome": outcome["outcome"]})
+        if outcome["outcome"] == "terminated":
             updates = {"status": "cancelled", "end_time": S.now_iso(),
                        "cancellation": outcome}
             self.store.update_execution(run_id, execution_id, lambda ex: ex.update(updates))

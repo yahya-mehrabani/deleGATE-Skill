@@ -22,8 +22,11 @@ execution layer.
   examples/           sample configurations for 8 scenarios
   scripts/            deterministic execution layer (Python 3, stdlib only)
 docs/                 architecture, configuration, security, recovery, CLI,
-                      host compatibility, testing, decisions, gap report
-tests/                114 automated tests (python3 -m unittest discover -s tests -t .)
+                      roles/profiles, orchestration modes, host compatibility,
+                      testing, decisions, conformance audit, gap report
+tests/                automated tests (python3 -m unittest discover -s tests -t .)
+                      run `python3 -m unittest discover -s tests -t .` for the
+                      current count - the suite grows with each validation round
 ```
 
 ## Quick start

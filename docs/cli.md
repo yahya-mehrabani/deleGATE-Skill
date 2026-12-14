@@ -45,7 +45,7 @@ Global options: `--repo-root <path>` (default: cwd / `DELEGATE_REPO_ROOT`),
 | `compose-prompt` | Show the composed prompt for a task | `--run-id`, `--task-id` |
 | `worktree` | `inspect` \| `list` \| `create` \| `collect-diff` \| `integrate` \| `remove` | `--strategy merge\|cherry-pick\|patch\|manual`, `--patch-file`, `--output`, `--force` |
 | `artifact` | `list` \| `collect` artifact metadata/content | `--type`, `--source`, `--trust`, `--attach` |
-| `report` | Final consolidated run report | `--run-id` |
+| `report` | Final consolidated run report (spec 17.2 fields: request, plan, task graph, agent + runtime assignments, completed / failed-or-blocked tasks, results, verification, integration outcomes, conflicts, artifacts, resource usage) | `--run-id` |
 | `cleanup` | Remove run worktrees (safety-checked) | `--run-id`, `--force` |
 | `env` | Show the effective child environment allowlist | — |
 | `schema <name>` | Print a JSON schema (config, plan, run, task, execution, capability, result, evidence, artifact, approval, event) | — |

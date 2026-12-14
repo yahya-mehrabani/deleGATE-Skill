@@ -192,6 +192,8 @@ class HeadlessRuntime(rt.BaseRuntime):
             return {"outcome": "unknown",
                     "reason": "pid %s belongs to a different process; refusing to signal" % pid}
         outcome = procman.terminate(pid, grace_seconds=grace)
+        if outcome == "not_running":
+            outcome = "terminated"
         return {"outcome": outcome, "reason": "SIGTERM->SIGKILL escalation applied (grace %ss)" % grace}
 
 

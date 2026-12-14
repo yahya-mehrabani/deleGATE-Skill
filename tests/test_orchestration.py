@@ -363,5 +363,60 @@ class TestRecovery(DelegateTestCase):
         orch.cancel_run(run["run_id"])
 
 
+class TestCancellationOutcomes(DelegateTestCase):
+    """Cancellation outcomes stay inside the canonical five-state vocabulary
+    (spec 16.2) and distinguish requested / accepted / terminated."""
+
+    def test_cancel_live_execution_canonical_outcome(self):
+        from dgate import vocabulary as V
+        cfg, store, orch = components(self.repo)
+        plan = base_plan(description="@@MOCK_HANG_SECONDS=5 slow")
+        run = orch.create_run_from_plan("test", load(write_plan(self.repo, plan)))
+        orch.begin(run["run_id"])
+        orch.execute(run["run_id"], wait=False)
+        execution = store.list_executions(run["run_id"])[0]
+        outcome = orch.cancel_execution(run["run_id"], execution["execution_id"],
+                                        reason="test cancel")
+        self.assertIn(outcome["outcome"], V.CANCELLATION_OUTCOMES)
+        self.assertTrue(outcome["requested"])
+        self.assertTrue(outcome["accepted"])
+        self.assertEqual(outcome["outcome"], "terminated")
+        event_types = {e["event_type"] for e in store.read_events(run["run_id"])}
+        self.assertIn("cancellation_requested", event_types)
+        self.assertIn("cancellation_accepted", event_types)
+        self.assertEqual(store.get_execution(run["run_id"],
+                                             execution["execution_id"])["status"],
+                         "cancelled")
+
+    def test_interrupted_run_resume_marks_orphan_failed(self):
+        cfg, store, orch = components(self.repo)
+        plan = base_plan(description="@@MOCK_HANG_SECONDS=30 never finishes")
+        run = orch.create_run_from_plan("test", load(write_plan(self.repo, plan)))
+        orch.begin(run["run_id"])
+        orch.execute(run["run_id"], wait=False)
+        execution = store.list_executions(run["run_id"])[0]
+        pid = execution["process"]["pid"]
+        os.kill(pid, 9)
+        for _ in range(50):
+            import dgate.procman as procman
+            if procman.process_identity(pid) is None:
+                break
+            time.sleep(0.1)
+        from dgate.recovery import RecoveryManager
+        rm = RecoveryManager(orch)
+        assessment = rm.reconcile(run["run_id"])
+        self.assertIn(assessment["executions"][0]["classification"],
+                      ("finalizable", "orphaned", "lost"))
+        result = rm.resume(run["run_id"])
+        actions = {a["action"] for a in result["actions"]}
+        self.assertTrue(actions & {"finalized", "marked_failed"}, actions)
+        final_status = store.get_execution(run["run_id"],
+                                           execution["execution_id"])["status"]
+        self.assertIn(final_status, ("failed", "completed"))
+        store.update_task(run["run_id"], "T1",
+                          lambda t: t.update({"status": "failed"}), force=True)
+        orch.cancel_run(run["run_id"])
+
+
 if __name__ == "__main__":
     unittest.main()

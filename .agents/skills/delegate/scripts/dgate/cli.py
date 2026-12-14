@@ -276,13 +276,15 @@ def cmd_worktree(args):
                            base_commit=args.base_commit)
         return emit(out)
     if args.action == "integrate":
-        if args.strategy in ("merge", "cherry-pick") and \
-                (cfg_needs_confirmation(repo_root, args.config)):
+        cfg, diagnostics, store, orch = make_components(repo_root, args.config)
+        requires_confirmation = bool(
+            (cfg.get("delegation") or {})
+            .get("require_confirmation_for_destructive_actions", True))
+        if args.strategy in ("merge", "cherry-pick") and requires_confirmation:
             if not args.approval_id:
                 raise AuthorizationError(
                     "integration is a destructive operation and requires an approved "
                     "approval record (pass --approval-id)")
-            cfg, diagnostics, store, orch = make_components(repo_root, args.config)
             approval = store.get_approval(args.run_id, args.approval_id)
             if approval.get("decision") != "approved" or \
                     approval.get("operation") != "integrate_worktree":
@@ -294,6 +296,14 @@ def cmd_worktree(args):
                               approval=args.approval_id,
                               require_confirmation=False,
                               patch_file=args.patch_file)
+        store.record_event(
+            args.run_id,
+            "integration_conflict" if result.get("status") == "integration_conflict"
+            else "integration_performed",
+            task_id=args.task_id,
+            payload={"strategy": result.get("strategy"),
+                     "status": result.get("status"),
+                     "approval_id": args.approval_id})
         return emit(result)
     if args.action == "remove":
         wt = _resolve_worktree(repo_root, args.run_id, args.task_id, args.worktree)
@@ -302,10 +312,54 @@ def cmd_worktree(args):
     raise ValidationError("unknown worktree action %r" % args.action)
 
 
-def cfg_needs_confirmation(repo_root, config_path):
-    cfg, _d, _s, _o = make_components(repo_root, config_path)
-    return bool((cfg.get("delegation") or {})
-                .get("require_confirmation_for_destructive_actions", True))
+def _report_sections(store, run_id, tasks, executions):
+    """Derived report sections (spec 17.2): task outcomes, runtime assignments,
+    integration outcomes, conflicts, and resource usage."""
+    completed = [t["task_id"] for t in tasks if t["status"] == "completed"]
+    failed_or_blocked = [
+        {"task_id": t["task_id"], "status": t["status"],
+         "failure_class": t.get("failure_class"),
+         "verification_status": t.get("verification_status")}
+        for t in tasks if t["status"] in ("failed", "blocked", "cancelled")]
+    runtime_assignments = [
+        {"execution_id": ex["execution_id"], "task_id": ex["task_id"],
+         "runtime_id": ex["runtime_id"],
+         "runtime_fallback_from": ex.get("runtime_fallback_from")}
+        for ex in executions]
+    integration_outcomes, conflicts = [], []
+    for event in store.read_events(run_id):
+        etype = event.get("event_type")
+        if etype == "integration_performed":
+            integration_outcomes.append({"task_id": event.get("task_id"),
+                                         **(event.get("payload") or {})})
+        elif etype == "integration_conflict":
+            conflicts.append({"kind": "integration_conflict",
+                              "task_id": event.get("task_id"),
+                              **(event.get("payload") or {})})
+        elif etype == "adjudication_required":
+            conflicts.append({"kind": "adjudication_required",
+                              "task_id": event.get("task_id")})
+    durations = [ex.get("duration_seconds") for ex in executions
+                 if isinstance(ex.get("duration_seconds"), int)]
+    resource_usage = {
+        "executions_total": len(executions),
+        "executions_completed": sum(1 for ex in executions
+                                    if ex["status"] == "completed"),
+        "executions_failed": sum(1 for ex in executions
+                                 if ex["status"] in ("failed", "timed_out")),
+        "total_duration_seconds": sum(durations),
+        "max_execution_duration_seconds": max(durations) if durations else None,
+        "artifacts_total": len(list_artifacts(store, run_id)),
+        "events_total": len(store.read_events(run_id)),
+    }
+    return {
+        "runtime_assignments": runtime_assignments,
+        "completed_tasks": completed,
+        "failed_or_blocked_tasks": failed_or_blocked,
+        "integration_outcomes": integration_outcomes,
+        "conflicts": conflicts,
+        "resource_usage": resource_usage,
+    }
 
 
 def cmd_artifact(args):
@@ -336,10 +390,16 @@ def cmd_report(args):
     tasks = store.list_tasks(args.run_id)
     executions = store.list_executions(args.run_id)
     results = []
+    verifications = []
     for ex in executions:
         r = store.get_result(args.run_id, ex["execution_id"])
         if r:
             results.append(r)
+        vpath = os.path.join(store.run_dir(args.run_id), "results",
+                             "%s.verification.json" % ex["execution_id"])
+        if os.path.isfile(vpath):
+            with open(vpath, "r", encoding="utf-8") as fh:
+                verifications.append(json.load(fh))
     events = store.read_events(args.run_id)
     report = {
         "schema_version": "1.0",
@@ -371,10 +431,11 @@ def cmd_report(args):
                                "working_dir": ex.get("working_dir")}
                               for ex in executions],
         "results": results,
-        "verification": [r for r in results if r.get("evidence")],
+        "verification": verifications,
         "events_count": len(events),
         "artifacts": list_artifacts(store, args.run_id),
     }
+    report.update(_report_sections(store, args.run_id, tasks, executions))
     return emit(report)
 
 

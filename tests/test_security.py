@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
+import helpers  # noqa: E402,F401  (also puts the dgate scripts dir on sys.path)
 
 from dgate import security as SEC  # noqa: E402
 from dgate.errors import ValidationError  # noqa: E402

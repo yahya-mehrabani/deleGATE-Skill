@@ -27,6 +27,14 @@ State is excluded from git via `.git/info/exclude` (never via a tracked
 - **Validated transitions**: run/task/execution state machines in
   `dgate/state.py`; terminal states are final except explicit forced restarts
   (recorded as events).
+- **Documented extra states** (spec 11.5 permits additional recovery states
+  with documented semantics): execution `unknown` - a poll could not classify
+  the process (e.g. a runtime reported `idle`); it may resolve to any
+  non-terminal state and is treated as active (duplicate prevention and
+  recovery treat it as live, never auto-retried). Run `cancelled` ->
+  `abandoned` is the only transition out of a terminal run state: abandon
+  keeps all state and artifacts for audit while marking the run no longer
+  actionable.
 - **Unique IDs**: every execution attempt gets a fresh execution ID.
 - **Duplicate prevention**: `add_execution` refuses a second active execution
   for a running task (redundant mode is the explicit exception).
