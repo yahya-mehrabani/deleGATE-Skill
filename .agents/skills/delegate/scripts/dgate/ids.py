@@ -50,7 +50,9 @@ def new_approval_id():
     return "apr-%s" % _hex(8)
 
 
-def new_branch_name(run_id, task_id):
+def new_branch_name(run_id, task_id, execution_id=None):
+    if execution_id:
+        return "delegate/%s/%s/%s" % (run_id, task_id, execution_id)
     return "delegate/%s/%s" % (run_id, task_id)
 
 

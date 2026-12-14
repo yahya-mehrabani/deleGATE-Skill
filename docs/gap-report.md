@@ -5,18 +5,51 @@ has no PyYAML/pytest (stdlib only) and no provider API keys; `opencode` 1.19.6
 and `herdr` 0.9.5 were installed from their official installers and used for
 real-CLI validation (see docs/testing.md for the ledger).
 
-## Validated against real CLIs
+**Validated on 2026-12-14 with: opencode 1.19.6, herdr 0.9.5, git 2.47.3,
+Python 3.12.14** (test suite: 136 tests, 0 failures, 0 dishonest skips; with
+no agent CLIs installed the same suite runs 125 tests with 11 honest skips).
 
-1. **OpenCode adapter (v1.1)** — validated against the real `opencode` CLI
+## Validated against real systems
+
+1. **OpenCode adapter (v1.2)** — validated against the real `opencode` CLI
    1.19.6: executable/version discovery, real model enumeration
    (`opencode models`), command construction, JSONL event-stream parsing,
-   in-band error handling, and a **real end-to-end execution** (discover →
+   in-band error handling, and **real end-to-end executions** (discover →
    plan → spawn → parse → persisted result) using a free provider model
    (`tests/test_real_clis.py`). Reasoning effort stays unsupported: `--variant`
    exists but is provider-specific and failed server-side in testing.
-2. **Herdr CLI presence** — `herdr` 0.9.5 installed from the official
-   installer (https://herdr.dev/install.sh); `herdr --help` verified as the
-   exploratory command.
+   Non-interactive file writes require the CLI's `--auto` permission flag;
+   the adapter adds it only on explicit opt-in
+   (`agents.config.opencode.auto_approve: true`), never by default.
+2. **Herdr LIVE session control** — validated against a real headless herdr
+   0.9.5 session (`tests/test_herdr_live.py`, isolated `HERDR_CONFIG_PATH` +
+   named session; the only server stopped is the one the test started):
+   - live server start under the double opt-in guard; bare `herdr` (TUI) and
+     `herdr server stop` never invoked (source + behavior assertions);
+   - opt-in guard refuses unauthorized start **even when templates are fully
+     configured** (regression found by live testing — see Bugs below);
+   - `HERDR_ENV=1` guard refuses current-session control without it;
+   - workspace/pane IDs taken only from real `workspace create` output;
+   - `pane run` + `pane wait-output` + `pane read` capture a real marker;
+   - the runtime's `start_command`/`status_command` template path executes
+     against the live pane and polls back real output;
+   - a **real opencode agent executed inside the live pane** and its reply
+     was captured through the pane;
+   - teardown: `workspace close` → `session stop` → `session delete`, with an
+     explicit orphan check (session gone, server not running, no pane left).
+3. **Worktree lifecycle under a real agent** — a real opencode execution
+   modified a repo inside an execution-scoped worktree: real branch creation,
+   isolation from the main tree, diff collection (marker verified in the
+   patch), patch integration into the main tree, and worktree cleanup.
+4. **Redundant + worktree under real CLI load** — TWO real opencode
+   executions of ONE repo-modifying task ran **concurrently** (time-interval
+   overlap asserted) in two execution-scoped worktrees, both modifying the
+   same file (`NOTES.md`): distinct worktree paths and branches (each
+   containing its own execution ID), no cross-contamination, no leakage into
+   the main tree, both diffs collectible, and integration picked a clean
+   winner with the change applied exactly once. Honest caveat: both instances
+   are the SAME agent (opencode free model), so the adjudication-independence
+   caveat from `core/conflict-resolution.md` still applies.
 
 ## Implemented but not integration-tested
 
@@ -26,15 +59,13 @@ real-CLI validation (see docs/testing.md for the ledger).
    environment). Model lists for these adapters are unverified and several
    capabilities are deliberately `unknown`.
 2. **Provider credentials** — no `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` /
-   Gemini key was available, so authenticated-model execution for claude, and
+   Gemini key was available, so authenticated-model execution for claude and
    codex stays unvalidated. OpenCode was exercised via its free provider
    models, which require no key.
-3. **Herdr session control** — opt-in enforcement, session-safety checks, and
-   template-driven start/poll/cancel are unit-tested with mocked command
-   output, and the real CLI's `--help` was verified, but the runtime has
-   **not** driven a real Herdr session (that requires an interactive Herdr
-   server plus user-configured `start_command`/`pane_id` templates, which
-   delegate correctly refuses to invent).
+3. **Herdr with a coding agent driven through the runtime contract in a
+   user-owned session** — the live validation ran in an isolated test-owned
+   session; driving panes in a session the user is actively using (focus,
+   user-owned workspaces) remains unvalidated by design.
 4. **Cross-process exit-code observation** — a headless child's true exit code
    is observable only by the process that spawned it. Cross-process polls
    classify from captured output and process identity. Recovery from a
@@ -44,19 +75,40 @@ real-CLI validation (see docs/testing.md for the ledger).
    "To validate — unknown"; no target host (Claude Code, Codex CLI,
    Antigravity) ran this skill in the implementation environment.
 
+## Bugs found by live validation (fixed, with regression tests)
+
+1. **Herdr opt-in guard did not raise** — `HerdrRuntime.requirements_error`
+   built the AuthorizationError but returned it instead of raising, and also
+   raised unconditionally once fixed (empty message when authorized). An
+   unauthorized herdr start with fully configured templates could have
+   bypassed the opt-in guard. Fixed (`runtimes/herdr.py`); regression tests in
+   `tests/test_runtimes.py::TestHerdrSafety` (mock) and
+   `tests/test_herdr_live.py::TestHerdrLiveGuards.test07` (live).
+2. **Redundant executions of one repo-modifying task collided on a
+   task-scoped worktree path/branch** (`delegate/<run>/<task>`) — the
+   iteration-1 blocking defect. Worktree paths and branches are now
+   execution-scoped (`delegate/<run>/<task>/<exec>`); regression tests:
+   `tests/test_orchestration.py::test_redundant_with_worktree_isolation`
+   (mock) and the real-CLI concurrent redundant test in
+   `tests/test_real_clis.py::TestRealOpenCodeRedundantWorktree`.
+
 ## Test-ledger distinctions
 
-- **Real provider integration**: `tests/test_real_clis.py::TestRealOpenCode`
-  runs against the installed `opencode` CLI 1.19.6 and its live provider,
-  including one real end-to-end execution. Skips honestly when the CLI is
-  absent.
+- **Real provider integration**: `tests/test_real_clis.py` runs against the
+  installed `opencode` CLI 1.19.6 and its live provider, including real
+  end-to-end, worktree, and redundant-concurrent executions. Skips honestly
+  when the CLI is absent.
+- **Real herdr session integration**: `tests/test_herdr_live.py` starts a
+  real headless herdr session and drives real panes (guards, templates,
+  capture, teardown, orphan check), including a real opencode run inside a
+  pane. Skips honestly when herdr is absent or a session cannot start.
 - The E2E demonstration (docs/e2e-demo.md) uses the **mock agent**; it is a
   real end-to-end exercise of the execution layer (real processes, real git
   worktrees, real state) but **not** a real provider integration.
 - Adapter output parsing for claude/codex/gemini/antigravity uses
   captured-output fixtures.
-- Herdr runtime tests use mocked command output (plus one real
-  `herdr --help` check).
+- Herdr runtime start/poll/cancel unit tests use mocked command output; the
+  live coverage lives in `tests/test_herdr_live.py`.
 
 ## Scope notes
 

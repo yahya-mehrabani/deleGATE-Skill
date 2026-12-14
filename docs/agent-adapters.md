@@ -10,7 +10,7 @@ Summary of implemented adapters:
 |---|---|---|---|---|
 | `claude` | `claude` | `--print --output-format json [--model M] <prompt-file>` | unsupported (rejected) | unverified against installed CLI |
 | `codex` | `codex` | `exec --json --skip-git-repo-check [-m M] [-c model_reasoning_effort="E"] -` | canonical→codex mapping | unverified against installed CLI |
-| `opencode` | `opencode` | `run [-m M] <prompt-file>` | unsupported (rejected) | unverified against installed CLI |
+| `opencode` | `opencode` | `run --format json [-m M]` (prompt via stdin) | unsupported (rejected; `--variant` failed server-side) | **verified against opencode 1.19.6** (discovery, parsing, E2E, worktree, redundant) |
 | `gemini` | `gemini` | `--output-format json [-m M] <prompt-file>` | unsupported (rejected) | unverified against installed CLI |
 | `antigravity` | — | refuses to build commands | — | discovery-only by design |
 | `mock` | `mock_agent.py` | test fixture (`DELEGATE_ENABLE_MOCK=1`) | full | test-only, never an integration |

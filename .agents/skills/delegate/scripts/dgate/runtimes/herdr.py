@@ -63,7 +63,7 @@ class HerdrRuntime(rt.BaseRuntime):
         return True, "herdr found: %s" % executable
 
     def requirements_error(self, config):
-        """Return an actionable AuthorizationError describing what is missing."""
+        """Raise an actionable AuthorizationError describing what is missing."""
         problems = []
         if not self.is_authorized(config):
             problems.append(
@@ -73,7 +73,9 @@ class HerdrRuntime(rt.BaseRuntime):
         available, reason = self.is_available(config)
         if not available:
             problems.append("Herdr is not available: %s" % reason)
-        return AuthorizationError(
+        if not problems:
+            return
+        raise AuthorizationError(
             "Herdr runtime cannot be used: " + "; ".join(problems),
             details={"problems": problems},
         )

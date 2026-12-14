@@ -156,6 +156,34 @@ class TestRedundantExecution(DelegateTestCase):
                    for e in executions]
         self.assertTrue(all(r["status"] == "completed" for r in results))
 
+    def test_redundant_with_worktree_isolation(self):
+        # Regression (iteration-1 blocking defect): redundant executions of ONE
+        # repo-modifying task used to collide on a task-scoped worktree path
+        # and branch. Worktree paths/branches are now execution-scoped.
+        cfg, store, orch = components(self.repo)
+        plan = base_plan(id="T1", profile="implementation", mode="redundant",
+                         redundancy_count=2,
+                         description="@@MOCK_WRITE:notes.txt append a line",
+                         roles=["implementer"])
+        run = orch.create_run_from_plan("test", load(write_plan(self.repo, plan)))
+        approval_id = store.list_approvals(run["run_id"])[0]["approval_id"]
+        orch.approve(run["run_id"], approval_id, "approved", "user")
+        orch.execute(run["run_id"], poll_interval=0.1)
+        executions = store.list_executions(run["run_id"])
+        self.assertEqual(len(executions), 2)
+        paths = [e["worktree"]["path"] for e in executions]
+        branches = [e["worktree"]["branch"] for e in executions]
+        self.assertEqual(len(set(paths)), 2, "worktree paths must be distinct")
+        self.assertEqual(len(set(branches)), 2, "worktree branches must be distinct")
+        for e in executions:
+            self.assertIn(e["execution_id"], e["worktree"]["path"])
+            self.assertIn(e["execution_id"], e["worktree"]["branch"])
+            self.assertTrue(os.path.isdir(e["worktree"]["path"]))
+            self.assertTrue(os.path.isfile(
+                os.path.join(e["worktree"]["path"], "notes.txt")))
+        # Neither execution may have written into the main working tree.
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "notes.txt")))
+
     def test_disagreement_flags_adjudication(self):
         # Both mock agents return the same deterministic summary, so instead we
         # simulate disagreement at the results layer.

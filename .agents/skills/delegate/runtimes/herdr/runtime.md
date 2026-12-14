@@ -32,8 +32,7 @@ runtimes:
     pane_id: "user-configured template or discovered ID"
 ```
 
-Because no Herdr installation was available in the implementation
-environment, template syntax is intentionally not invented; the runtime
+Because template syntax is host- and version-specific, the runtime
 executes only what the user configures and classifies output conservatively
 (`idle` → `unknown`). Read the installed Herdr Skill instructions and
 `herdr --help` before filling in templates. Lifecycle guidance:
@@ -43,5 +42,14 @@ executes only what the user configures and classifies output conservatively
 
 Implemented against the contract (opt-in enforcement, session-safety checks,
 template-driven start/poll/cancel, conservative state classification) and
-covered by unit tests with mocked command output. **Not integration-tested
-against a real Herdr installation.**
+covered by unit tests with mocked command output.
+
+**Live-session validated (2026-12-14, herdr 0.9.5)**:
+`tests/test_herdr_live.py` starts a real headless session in an isolated
+test-owned config, verifies the opt-in and `HERDR_ENV=1` guards fire, drives
+real panes with IDs from real command output, executes the configured
+`start_command` template against the live pane, runs a real opencode agent
+inside a pane, and tears the session down with an explicit orphan check.
+Bare `herdr` (TUI) and `herdr server stop` are never invoked; teardown is
+session-scoped. Driving panes in a user-owned active session remains
+unvalidated by design.

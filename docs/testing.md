@@ -6,7 +6,11 @@ Run the full suite from the repository root:
 python3 -m unittest discover -s tests -t .
 ```
 
-120 tests, stdlib `unittest` only (no external dependencies).
+136 tests, stdlib `unittest` only (no external dependencies).
+
+**Validated on 2026-12-14 with: opencode 1.19.6, herdr 0.9.5, git 2.47.3,
+Python 3.12.14.** With the CLIs installed: 136 tests, 0 failures, 0 skips.
+With no agent CLIs installed (CI mode): 125 run + 11 honest skips.
 
 ## Coverage by area
 
@@ -20,7 +24,8 @@ python3 -m unittest discover -s tests -t .
 | Orchestration | `tests/test_orchestration.py` | dependencies, parallel, per-agent limits, redundant, approvals, nested, recovery |
 | Worktree | `tests/test_worktree.py` | lifecycle, user-change protection, patch/merge, conflicts, cleanup safety |
 | Results, roles, prompts | `tests/test_results_roles.py` | result contract, verification recording, prompt order, overrides |
-| Real CLIs (integration) | `tests/test_real_clis.py` | real `opencode` 1.19.6 discovery/parsing/E2E, real `herdr --help`; each class skips honestly when its CLI is absent |
+| Real CLIs (integration) | `tests/test_real_clis.py` | real `opencode` 1.19.6 discovery/parsing/E2E, real worktree execution, real concurrent redundant same-file execution, real `herdr --help`; each class skips honestly when its CLI is absent |
+| Live herdr session (integration) | `tests/test_herdr_live.py` | real headless herdr 0.9.5 session: §6.4 guards (opt-in, HERDR_ENV=1, no bare herdr, no server stop), real pane create/run/wait/read, template start+poll against a live pane, a real opencode run inside a pane, teardown + orphan check; skips honestly when herdr is absent or a session cannot start |
 
 ## Real vs mocked — explicit ledger
 
@@ -28,16 +33,23 @@ python3 -m unittest discover -s tests -t .
   tests run against real files, real git repositories, and real OS processes
   (the `mock` agent is a deterministic local Python process, not a stubbed
   function).
-- **Real provider integration**: `TestRealOpenCode` runs against the installed
-  `opencode` CLI 1.19.6 and its live provider, including one real end-to-end
-  execution (spawn → parse → persisted result) via a free provider model that
-  needs no API key. `TestRealHerdr` verifies `herdr --help` (0.9.5, official
-  installer). Both classes skip with an explicit message when the CLI is
+- **Real provider integration**: `tests/test_real_clis.py` runs against the
+  installed `opencode` CLI 1.19.6 and its live provider: end-to-end execution,
+  a repo-modifying execution inside a real git worktree (diff → patch
+  integration → cleanup), and two **concurrent real executions of one task in
+  execution-scoped worktrees modifying the same file** (the iteration-1
+  defect surface). `TestRealHerdr` verifies `herdr --help` (0.9.5, official
+  installer). All classes skip with an explicit message when the CLI is
   absent — a skip is reported as skipped, never as passing.
+- **Real herdr session integration**: `tests/test_herdr_live.py` starts a real
+  headless herdr session (isolated `HERDR_CONFIG_PATH`, test-owned session;
+  never touches a user session, never runs bare `herdr`, never issues
+  `herdr server stop`): guards, pane lifecycle, template execution, a real
+  opencode run inside a pane, teardown, and an explicit orphan check.
 - **Mocked (fixtures only)**: adapter output parsing for claude, codex,
   gemini, and antigravity uses captured-output fixtures; Herdr runtime
-  start/poll/cancel tests use mocked command output (no provider credentials
-  were available in the implementation environment).
+  start/poll/cancel unit tests use mocked command output (no provider
+  credentials were available in the implementation environment).
 - **Implemented but not integration-tested**: claude/codex/gemini command
   construction against installed CLIs; Herdr session control against a real
   Herdr instance; cross-process exit-code observation.

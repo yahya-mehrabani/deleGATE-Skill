@@ -29,6 +29,22 @@ Strict + double opt-in:
 
 Without templates, cancel returns outcome `unknown` rather than guessing.
 
+Live-validated template shapes (herdr 0.9.5, verified in
+`tests/test_herdr_live.py` against a real session — placeholders are the
+runtime contract's `{pane_id}`, `{prompt_file}`, `{agent}`):
+
+```yaml
+runtimes:
+  herdr:
+    authorized: true
+    start_command: "herdr --session <your-session> pane run {pane_id} /bin/sh {prompt_file}"
+    status_command: "herdr --session <your-session> pane read {pane_id} --lines 20 --format text"
+    pane_id: "<from real `herdr workspace create` output>"
+```
+
+`herdr --session <name> server` is the documented headless mode used for
+validation; bare `herdr` launches the TUI and is never executed by delegate.
+
 ## Selection checks performed
 
 Authorization (herdr opt-in), availability (`is_available`), task

@@ -10,6 +10,7 @@ import os
 import subprocess
 
 from .errors import ConflictError, NotFoundError, ValidationError
+from . import ids as IDS
 from .security import resolve_within
 
 
@@ -40,14 +41,22 @@ def worktrees_root(repo_root):
     return os.path.join(repo_root, ".agents", "delegate", "worktrees")
 
 
-def create(repo, run_id, task_id, *, base=None):
-    """Create an isolated worktree + branch for one modifying task."""
+def create(repo, run_id, task_id, *, base=None, execution_id=None):
+    """Create an isolated worktree + branch for one modifying task.
+
+    When `execution_id` is provided (the orchestrator always provides it), the
+    worktree path and branch are execution-scoped so redundant executions of
+    the same task never collide on the same path or branch.
+    """
     info = inspect(repo)
-    rel = os.path.join(run_id, task_id)
+    if execution_id:
+        rel = os.path.join(run_id, task_id, execution_id)
+    else:
+        rel = os.path.join(run_id, task_id)
     wt_path = resolve_within(worktrees_root(repo), rel)
     if os.path.exists(wt_path):
         raise ConflictError("worktree already exists: %s" % wt_path)
-    branch = "delegate/%s/%s" % (run_id, task_id)
+    branch = IDS.new_branch_name(run_id, task_id, execution_id)
     base_ref = base or "HEAD"
     os.makedirs(os.path.dirname(wt_path), exist_ok=True)
     ensure_gitignore(repo)

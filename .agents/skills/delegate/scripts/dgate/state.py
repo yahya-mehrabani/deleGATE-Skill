@@ -202,10 +202,11 @@ def make_task(run_id, description, *, profile=None, roles=None, objective=None,
 
 def make_execution(run_id, task_id, agent_id, runtime_id, *, role=None, profile=None,
                    requested_model=None, requested_effort=None, selection_reason=None,
-                   working_dir=None, worktree=None, redundancy_group=None):
+                   working_dir=None, worktree=None, redundancy_group=None,
+                   execution_id=None):
     return {
         "schema_version": SCHEMA_VERSION,
-        "execution_id": IDS.new_execution_id(),
+        "execution_id": execution_id or IDS.new_execution_id(),
         "run_id": run_id,
         "task_id": task_id,
         "agent_id": agent_id,

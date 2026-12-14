@@ -98,6 +98,17 @@ class TestHerdrSafety(unittest.TestCase):
                 self.herdr.start(execution, {}, "/tmp/p.md", cfg, mock.Mock())
             self.assertIn("pane_id", str(ctx.exception))
 
+    def test_start_refuses_when_not_authorized_even_with_templates(self):
+        # Regression (found by live herdr testing): requirements_error used to
+        # RETURN the AuthorizationError instead of raising it, so a start with
+        # fully configured templates would bypass the opt-in guard.
+        cfg = cfg_runtime("herdr", runtimes={"herdr": {
+            "start_command": "herdr send {pane_id}", "pane_id": "w1:p1"}})
+        with mock.patch("shutil.which", return_value="/usr/bin/herdr"):
+            execution = {"execution_id": "exec-1", "run_id": "run-1", "agent_id": "codex"}
+            with self.assertRaises(AuthorizationError):
+                self.herdr.start(execution, {}, "/tmp/p.md", cfg, mock.Mock())
+
     def test_cancel_outcome_unknown_without_command(self):
         cfg = cfg_runtime("herdr", runtimes={"herdr": {"authorized": True}})
         execution = {"execution_id": "exec-1", "process": {"pane_id": "p1"}}

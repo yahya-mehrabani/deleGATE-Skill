@@ -22,7 +22,7 @@ from .base import BaseAdapter, register
 class OpenCodeAdapter(BaseAdapter):
     id = "opencode"
     display_name = "OpenCode"
-    adapter_version = "1.1"
+    adapter_version = "1.2"
     executable_names = ["opencode"]
     documented_cli = "opencode run --format json (verified against 1.19.6)"
 
@@ -62,13 +62,30 @@ class OpenCodeAdapter(BaseAdapter):
             "rejected rather than silently mapped.",
             "Some listed free models return server-side UnknownError; model "
             "availability is not guaranteed by this adapter.",
+            "Non-interactive file writes require the CLI's `--auto` permission "
+            "flag, which auto-approves permission prompts; delegate only adds "
+            "it on explicit opt-in (agents.config.opencode.auto_approve).",
         ]
 
     def build_command(self, execution, prompt_file, config):
         argv = ["opencode", "run", "--format", "json"]
         if execution.get("requested_model"):
             argv += ["-m", execution["requested_model"]]
+        if self._auto_approve(execution, config):
+            argv += ["--auto"]
         return argv
+
+    def _auto_approve(self, execution, config):
+        """`--auto` auto-approves opencode permission prompts (file writes).
+
+        It is only added when explicitly opted in via agent configuration
+        (`agents.config.opencode.auto_approve: true`) — never by default,
+        because it weakens the CLI's permission control.
+        """
+        if execution.get("auto_approve") is not None:
+            return bool(execution["auto_approve"])
+        acfg = ((config.get("agents") or {}).get("config") or {}).get(self.id) or {}
+        return bool(acfg.get("auto_approve"))
 
     def prompt_stdin(self, prompt_file):
         with open(prompt_file, "r", encoding="utf-8") as fh:

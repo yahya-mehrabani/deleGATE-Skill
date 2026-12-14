@@ -19,6 +19,7 @@ from .errors import (AuthorizationError, ConflictError, NotFoundError,
                      RuntimeErrorError, TimeoutErrorError, ValidationError)
 from .runtimes import base as runtimes
 from .runtimes import selection as RTSEL
+from . import ids as IDS
 from . import state as S
 
 PLAN_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -414,9 +415,14 @@ class Orchestrator(object):
         working_dir = self.repo_root
         worktree_info = None
         modifies = _task_modifies_repo(task)
+        # The execution ID is fixed before isolation is prepared so redundant
+        # executions of one task get execution-scoped worktree paths/branches
+        # and never collide.
+        execution_id = IDS.new_execution_id()
         if modifies and isolation == "worktree":
             from . import worktree as WT
-            worktree_info = WT.create(self.repo_root, run_id, task["task_id"])
+            worktree_info = WT.create(self.repo_root, run_id, task["task_id"],
+                                      execution_id=execution_id)
             working_dir = worktree_info["worktree"]
         elif modifies and isolation == "shared":
             active_same = [ex for ex in self.active_executions(run_id)
@@ -437,6 +443,7 @@ class Orchestrator(object):
             worktree={"branch": worktree_info["branch"], "base_commit": worktree_info["base_commit"],
                       "path": worktree_info["worktree"]} if worktree_info else None,
             redundancy_group=spec.get("redundancy_group"),
+            execution_id=execution_id,
         )
         execution["runtime_fallback_from"] = fallback_from
         # Redundant mode intentionally runs several concurrent executions of
