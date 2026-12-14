@@ -51,6 +51,14 @@ a plain shell, not any host's skill-loading behavior:
 - Target hosts (Claude Code, Codex CLI, Antigravity): none ran this skill;
   the matrix above stays unvalidated.
 
+The distinction this section encodes is deliberate and is also tracked in the
+conformance audit ([conformance-audit.md](conformance-audit.md), §20 row):
+**agent-CLI integration is validated** (opencode execution, herdr session
+control, real-git worktrees) while **host compatibility is not** — no target
+host's skill discovery, invocation, permission model, or skill-loading
+behavior has executed this skill, so every host column remains
+"To validate — unknown".
+
 ## Design provisions for portability
 
 - The execution layer is plain Python 3 stdlib invoked via an executable

@@ -6,8 +6,13 @@ and `herdr` 0.9.5 were installed from their official installers and used for
 real-CLI validation (see docs/testing.md for the ledger).
 
 **Validated on 2026-12-14 with: opencode 1.19.6, herdr 0.9.5, git 2.47.3,
-Python 3.12.14** (test suite: 136 tests, 0 failures, 0 dishonest skips; with
-no agent CLIs installed the same suite runs 125 tests with 11 honest skips).
+Python 3.12.14** (test suite: 143 tests, 0 failures, 0 dishonest skips; with
+no agent CLIs installed the same suite runs 132 tests with 11 honest skips).
+
+A full requirement-by-requirement conformance audit against the task brief
+(§1–§27) and TECH.V2.md (§23/§24) is maintained in
+[conformance-audit.md](conformance-audit.md); this gap report carries the
+same UNVALIDATED items with concrete environment reasons.
 
 ## Validated against real systems
 
@@ -75,6 +80,36 @@ no agent CLIs installed the same suite runs 125 tests with 11 honest skips).
    "To validate — unknown"; no target host (Claude Code, Codex CLI,
    Antigravity) ran this skill in the implementation environment.
 
+## Conformance-audit round (2026-12-14)
+
+A final audit against the task brief and TECH.V2.md §23/§24 produced these
+fixes (all with tests):
+
+1. **§17.2 Run-report fields were incomplete** — `report` now emits the full
+   set (original request, plan, task graph, agent assignments, runtime
+   assignments, completed tasks, failed/blocked tasks, verification results,
+   integration outcomes, conflicts, artifacts, resource usage, and the
+   separate verification records), derived from tasks/executions/events
+   (`scripts/dgate/cli.py::_report_sections`). Tests:
+   `tests/test_reporting.py` (all 13 fields, verification records,
+   integration outcomes, conflicts, failed-task listing).
+2. **Integration outcomes and conflicts were never recorded as events** —
+   `worktree integrate` now records `integration_performed` and
+   `integration_conflict` events, so the report and the event log carry the
+   real integration outcome (tested with a real patch-conflict scenario).
+3. **Cancellation outcomes could be non-canonical** — outcomes are now
+   clamped to the §16.2 vocabulary (`requested`, `accepted`,
+   `termination_initiated`, `terminated`, `unknown`), with requested/accepted
+   flags and a `cancellation_accepted` event
+   (`scripts/dgate/orchestrator.py::_canonical_cancellation`). Tests:
+   `tests/test_orchestration.py::TestCancellationOutcomes` (live cancel of a
+   hanging execution; interrupted-run resume marks the orphan failed instead
+   of auto-retrying).
+
+The audit's E2E evidence: a real opencode execution driven through the CLI
+(`create-run → execute → collect-diff → integrate → verify-result →
+cleanup → report`) produced a Run report containing every §17.2 field.
+
 ## Bugs found by live validation (fixed, with regression tests)
 
 1. **Herdr opt-in guard did not raise** — `HerdrRuntime.requirements_error`
@@ -104,7 +139,9 @@ no agent CLIs installed the same suite runs 125 tests with 11 honest skips).
   pane. Skips honestly when herdr is absent or a session cannot start.
 - The E2E demonstration (docs/e2e-demo.md) uses the **mock agent**; it is a
   real end-to-end exercise of the execution layer (real processes, real git
-  worktrees, real state) but **not** a real provider integration.
+  worktrees, real state) but **not** a real provider integration. The
+  conformance audit additionally ran a real-opencode E2E through the CLI and
+  asserted every §17.2 Run-report field (see conformance-audit.md).
 - Adapter output parsing for claude/codex/gemini/antigravity uses
   captured-output fixtures.
 - Herdr runtime start/poll/cancel unit tests use mocked command output; the
