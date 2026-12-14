@@ -66,7 +66,7 @@ class HeadlessRuntime(rt.BaseRuntime):
         extra_env.setdefault("DELEGATE_EXECUTION_ID", execution["execution_id"])
         extra_env["DELEGATE_NESTING_DEPTH"] = str(_nesting_depth(execution))
         use_stdin = bool(adapter.capabilities().get("stdin_prompt")) and \
-            _argv_uses_stdin(argv)
+            (_argv_uses_stdin(argv) or hasattr(adapter, "prompt_stdin"))
         proc, identity = procman.spawn(
             argv, cwd=cwd, env_config=config,
             stdout_path=stdout_path, stderr_path=stderr_path,

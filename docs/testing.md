@@ -6,7 +6,7 @@ Run the full suite from the repository root:
 python3 -m unittest discover -s tests -t .
 ```
 
-114 tests, stdlib `unittest` only (no external dependencies).
+120 tests, stdlib `unittest` only (no external dependencies).
 
 ## Coverage by area
 
@@ -20,6 +20,7 @@ python3 -m unittest discover -s tests -t .
 | Orchestration | `tests/test_orchestration.py` | dependencies, parallel, per-agent limits, redundant, approvals, nested, recovery |
 | Worktree | `tests/test_worktree.py` | lifecycle, user-change protection, patch/merge, conflicts, cleanup safety |
 | Results, roles, prompts | `tests/test_results_roles.py` | result contract, verification recording, prompt order, overrides |
+| Real CLIs (integration) | `tests/test_real_clis.py` | real `opencode` 1.19.6 discovery/parsing/E2E, real `herdr --help`; each class skips honestly when its CLI is absent |
 
 ## Real vs mocked — explicit ledger
 
@@ -27,12 +28,19 @@ python3 -m unittest discover -s tests -t .
   tests run against real files, real git repositories, and real OS processes
   (the `mock` agent is a deterministic local Python process, not a stubbed
   function).
-- **Mocked (fixtures only)**: adapter output parsing uses captured-output
-  fixtures; Herdr tests use mocked command output; no real provider CLIs were
-  available.
-- **Implemented but not integration-tested**: claude/codex/opencode/gemini
-  command construction against installed CLIs; Herdr against a real Herdr
-  instance; cross-process exit-code observation.
+- **Real provider integration**: `TestRealOpenCode` runs against the installed
+  `opencode` CLI 1.19.6 and its live provider, including one real end-to-end
+  execution (spawn → parse → persisted result) via a free provider model that
+  needs no API key. `TestRealHerdr` verifies `herdr --help` (0.9.5, official
+  installer). Both classes skip with an explicit message when the CLI is
+  absent — a skip is reported as skipped, never as passing.
+- **Mocked (fixtures only)**: adapter output parsing for claude, codex,
+  gemini, and antigravity uses captured-output fixtures; Herdr runtime
+  start/poll/cancel tests use mocked command output (no provider credentials
+  were available in the implementation environment).
+- **Implemented but not integration-tested**: claude/codex/gemini command
+  construction against installed CLIs; Herdr session control against a real
+  Herdr instance; cross-process exit-code observation.
 - **E2E demonstration**: `tests` plus the documented E2E scenario in
   docs/testing run a complete request→result→integration cycle using the mock
   agent. This is a **mock E2E**, clearly labeled — it proves the execution
